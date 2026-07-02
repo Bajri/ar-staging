@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AR Staging — Camera</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.0/examples/jsm/",
+    "threex": "https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.8/three.js/build/ar-threex.mjs"
+  }
+}
+</script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --accent: #22d3ee;
+    --accent2: #a78bfa;
+    --bg: #0a0e17;
+    --glass: rgba(15, 20, 35, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.1);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); font-family: 'Segoe UI', system-ui, sans-serif; color: #e8ecf4; }
+  body { position: fixed; inset: 0; touch-action: none; }
+  canvas { touch-action: none; }
+
+  /* ---------- start overlay ---------- */
+  #startOverlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(ellipse at 50% 30%, #141b2e 0%, var(--bg) 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; text-align: center; padding: 24px;
+  }
+  #startOverlay .logo { font-size: 46px; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  #startOverlay h1 { font-size: 22px; font-weight: 600; }
+  #startOverlay h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #roomLabel { font-size: 14px; opacity: 0.7; }
+  #startBtn {
+    margin-top: 10px; padding: 16px 42px; font-size: 17px; font-weight: 600; color: #04121a;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border: none; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 0 30px rgba(34, 211, 238, 0.35);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 20px rgba(34,211,238,.25); } 50% { box-shadow: 0 0 40px rgba(34,211,238,.55); } }
+  #startOverlay .hint { font-size: 13px; opacity: 0.55; max-width: 290px; line-height: 1.5; }
+  #startOverlay .err { color: #f87171; font-size: 13px; max-width: 300px; display: none; }
+
+  /* ---------- top bar ---------- */
+  #topBar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    display: flex; align-items: center; gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    pointer-events: none;
+  }
+  #topBar > * { pointer-events: auto; }
+  .iconBtn {
+    width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--glass-border);
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #e8ecf4; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: transform .15s;
+  }
+  .iconBtn:active { transform: scale(0.9); }
+  #statusPill {
+    flex: 1; max-width: 230px; margin: 0 auto; text-align: center;
+    padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    white-space: nowrap; overflow: hidden;
+  }
+  #statusPill .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  #statusPill.scanning .dot { background: #fbbf24; animation: blink 1s infinite; }
+  #statusPill.tracking .dot { background: #34d399; box-shadow: 0 0 8px #34d399; }
+  #statusPill.lost .dot { background: #f87171; animation: blink .5s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  #saveBtn {
+    position: relative; padding: 0 18px; height: 42px; border-radius: 999px;
+    border: 1px solid var(--glass-border); background: var(--glass);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #e8ecf4; font-size: 14px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 7px; transition: transform .15s;
+  }
+  #saveBtn:active { transform: scale(0.94); }
+  #saveBtn.dirty { border-color: var(--accent); color: var(--accent); animation: pulse 2s infinite; }
+  #saveBtn.hidden { display: none; }
+
+  /* ---------- bottom carousel ---------- */
+  #carousel {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(6, 9, 16, 0.85) 35%);
+    transform: translateY(0); transition: transform .3s ease;
+  }
+  #carousel.hiddenPanel { transform: translateY(110%); }
+  #carouselTitle { font-size: 12px; font-weight: 600; opacity: .65; margin: 0 6px 8px; letter-spacing: .4px; }
+  #carouselTitle.swapMode { color: var(--accent); opacity: 1; }
+  #thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 2px 4px 6px; scrollbar-width: none; }
+  #thumbs::-webkit-scrollbar { display: none; }
+  .thumb {
+    flex: 0 0 auto; width: 76px; border: 1px solid var(--glass-border); border-radius: 14px;
+    background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 6px 4px 7px; text-align: center; cursor: pointer; transition: transform .15s, border-color .15s;
+  }
+  .thumb:active { transform: scale(0.92); }
+  .thumb img { width: 60px; height: 60px; border-radius: 9px; background: rgba(255,255,255,0.04); }
+  .thumb .tname { font-size: 10.5px; opacity: .8; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- selected-item control panel ---------- */
+  #controls {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 55;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    background: var(--glass); border-top: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-radius: 22px 22px 0 0;
+    transform: translateY(0); transition: transform .3s ease;
+  }
+  #controls.hiddenPanel { transform: translateY(110%); }
+  #controls .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  #controls .head .cname { font-size: 15px; font-weight: 600; }
+  #controls .head .actions { display: flex; gap: 8px; }
+  .chipBtn {
+    padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    border: 1px solid var(--glass-border); background: rgba(255,255,255,0.06); color: #e8ecf4; cursor: pointer;
+    transition: transform .15s;
+  }
+  .chipBtn:active { transform: scale(0.92); }
+  .chipBtn.danger { color: #f87171; border-color: rgba(248,113,113,.35); }
+  .chipBtn.primary { color: #04121a; background: linear-gradient(90deg, var(--accent), var(--accent2)); border: none; }
+  .sliderRow { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+  .sliderRow label { font-size: 12px; opacity: .65; width: 48px; flex-shrink: 0; }
+  .sliderRow input[type=range] { flex: 1; accent-color: var(--accent); height: 26px; }
+  .sliderRow .val { font-size: 12px; opacity: .75; width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  #controls .hint { font-size: 11px; opacity: .5; text-align: center; margin-top: 8px; }
+
+  /* ---------- toast ---------- */
+  #toast {
+    position: fixed; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) translateY(-8px);
+    z-index: 90; padding: 10px 20px; border-radius: 12px; font-size: 13.5px; font-weight: 500;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; max-width: 85vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { border-color: rgba(248,113,113,.5); color: #fca5a5; }
+
+  #demoBadge {
+    position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    z-index: 40; font-size: 11px; padding: 5px 12px; border-radius: 999px;
+    background: rgba(167,139,250,.15); border: 1px solid rgba(167,139,250,.4); color: #c4b5fd; display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="startOverlay">
+  <div class="logo">🛋️</div>
+  <h1>AR <span>Furniture Staging</span></h1>
+  <div id="roomLabel">Loading room…</div>
+  <button id="startBtn">Tap to Start Camera</button>
+  <div class="hint">Point the camera at the printed floor marker. Furniture will appear anchored to it — keep the marker in view while staging.</div>
+  <div class="err" id="startErr"></div>
+</div>
+
+<div id="topBar" style="display:none">
+  <button class="iconBtn" id="backBtn" title="Back">←</button>
+  <div id="statusPill" class="scanning"><span class="dot"></span><span id="statusText">Scanning for marker…</span></div>
+  <button id="saveBtn"><span id="saveIcon">💾</span><span id="saveText">Save</span></button>
+</div>
+
+<div id="carousel" class="hiddenPanel">
+  <div id="carouselTitle">TAP TO ADD FURNITURE</div>
+  <div id="thumbs"></div>
+</div>
+
+<div id="controls" class="hiddenPanel">
+  <div class="head">
+    <div class="cname" id="selName">Item</div>
+    <div class="actions">
+      <button class="chipBtn" id="swapBtn">⇄ Swap</button>
+      <button class="chipBtn danger" id="deleteBtn">🗑</button>
+      <button class="chipBtn primary" id="doneBtn">Done</button>
+    </div>
+  </div>
+  <div class="sliderRow">
+    <label>Rotate</label>
+    <input type="range" id="rotSlider" min="0" max="360" step="1" value="0">
+    <span class="val" id="rotVal">0°</span>
+  </div>
+  <div class="sliderRow">
+    <label>Size</label>
+    <input type="range" id="scaleSlider" min="0.5" max="1.5" step="0.01" value="1">
+    <span class="val" id="scaleVal">100%</span>
+  </div>
+  <div class="hint">Drag on screen to move the item on the floor</div>
+</div>
+
+<div id="toast"></div>
+<div id="demoBadge">Demo mode — marker #0, saving disabled</div>
+
+<script>
+  if (location.search.includes('debug=1')) {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/eruda@3'; s.onload = () => eruda.init();
+    document.head.appendChild(s);
+  }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ArToolkitSource, ArToolkitContext, ArMarkerControls, ArSmoothedControls } from 'threex';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const CAMERA_PARA = 'https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.8/data/data/camera_para.dat';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ---------- state ----------
+const params = new URLSearchParams(location.search);
+const roomId = params.get('room');
+let room = null;                 // { id, name, marker_id, marker_size }
+let catalog = [];                // models.json entries
+let placements = [];             // { model_id, rotation_y, scale, group }
+let selected = null;
+let dirty = false;
+let swapMode = false;
+const modelCache = new Map();    // model_id -> normalized THREE.Group (template)
+
+const $ = (id) => document.getElementById(id);
+const toastEl = $('toast');
+let toastTimer;
+function toast(msg, isErr = false) {
+  toastEl.textContent = msg;
+  toastEl.className = 'show' + (isErr ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.className = '', 2600);
+}
+
+// ---------- load room + catalog before camera ----------
+async function loadData() {
+  catalog = (await (await fetch('models.json')).json()).models;
+  if (!roomId) {
+    room = { name: 'Demo', marker_id: 0, marker_size: 0.15 };
+    $('roomLabel').textContent = 'Demo mode · marker #0';
+    $('saveBtn').classList.add('hidden');
+    $('demoBadge').style.display = 'block';
+    return;
+  }
+  const { data: r, error } = await sb.from('ar_rooms').select('*').eq('id', roomId).single();
+  if (error || !r) { $('roomLabel').textContent = 'Room not found'; throw error; }
+  room = r;
+  $('roomLabel').textContent = `${room.name} · marker #${room.marker_id}`;
+  const { data: rows, error: e2 } = await sb.from('ar_placements').select('*').eq('room_id', roomId);
+  if (e2) throw e2;
+  room._savedPlacements = rows || [];
+}
+const dataReady = loadData().catch(err => {
+  console.error(err);
+  $('startErr').style.display = 'block';
+  $('startErr').textContent = 'Could not load room data. Check your connection (and that schema.sql was run in Supabase).';
+});
+
+// ---------- three.js / AR.js ----------
+let renderer, scene, camera, markerRoot, smoothedRoot, smoothedControls, arSource, arContext, anchor, dragPlane;
+const raycaster = new THREE.Raycaster();
+const hitboxMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
+function initAR() {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setClearColor(new THREE.Color('black'), 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.domElement.style.position = 'absolute';
+  renderer.domElement.style.top = '0';
+  renderer.domElement.style.left = '0';
+  document.body.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera();
+  scene.add(camera);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.4));
+  const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+  dir.position.set(1, 3, 1.5);
+  scene.add(dir);
+
+  arSource = new ArToolkitSource({ sourceType: 'webcam' });
+  arSource.init(() => {
+    const v = arSource.domElement;
+    v.setAttribute('playsinline', ''); v.muted = true;
+    setTimeout(onResize, 300);
+  }, (err) => {
+    $('startErr').style.display = 'block';
+    $('startErr').textContent = 'Camera access failed: ' + (err?.message || err) + ' — allow camera permission and reload.';
+  });
+
+  arContext = new ArToolkitContext({
+    cameraParametersUrl: CAMERA_PARA,
+    detectionMode: 'mono_and_matrix',
+    matrixCodeType: '3x3',
+  });
+  arContext.init(() => {
+    camera.projectionMatrix.copy(arContext.getProjectionMatrix());
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  });
+
+  markerRoot = new THREE.Group();
+  scene.add(markerRoot);
+  new ArMarkerControls(arContext, markerRoot, {
+    type: 'barcode',
+    barcodeValue: room.marker_id,
+    size: room.marker_size,
+  });
+
+  smoothedRoot = new THREE.Group();
+  scene.add(smoothedRoot);
+  smoothedControls = new ArSmoothedControls(smoothedRoot, {
+    lerpPosition: 0.35, lerpQuaternion: 0.35, lerpScale: 1,
+  });
+
+  // Y-up space anchored on the marker; floor = y 0, 1 unit = 1 m
+  anchor = new THREE.Group();
+  smoothedRoot.add(anchor);
+
+  dragPlane = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), hitboxMat);
+  dragPlane.rotation.x = -Math.PI / 2;
+  anchor.add(dragPlane);
+
+  window.addEventListener('resize', () => setTimeout(onResize, 250));
+
+  renderer.setAnimationLoop(tick);
+}
+
+function onResize() {
+  if (!arSource || !arSource.ready) return;
+  arSource.onResizeElement();
+  arSource.copyElementSizeTo(renderer.domElement);
+  if (arContext.arController) arSource.copyElementSizeTo(arContext.arController.canvas);
+}
+
+// ---------- tracking status ----------
+let everSeen = false, lastSeen = 0;
+const pill = $('statusPill'), statusText = $('statusText');
+function setStatus(mode, text) {
+  if (pill.className !== mode) pill.className = mode;
+  if (statusText.textContent !== text) statusText.textContent = text;
+}
+
+function tick() {
+  if (arSource && arSource.ready && arContext.arController) {
+    arContext.update(arSource.domElement);
+    smoothedControls.update(markerRoot);
+    smoothedRoot.visible = everSeen; // freeze last pose instead of hiding when marker lost
+    const now = performance.now();
+    if (markerRoot.visible) { everSeen = true; lastSeen = now; }
+    if (!everSeen) setStatus('scanning', 'Scanning for marker…');
+    else if (now - lastSeen < 600) setStatus('tracking', 'Tracking');
+    else setStatus('lost', 'Marker lost — aim at marker');
+  }
+  if (selected?._ring) selected._ring.material.opacity = 0.55 + 0.3 * Math.sin(performance.now() / 300);
+  renderer.render(scene, camera);
+}
+
+// ---------- models ----------
+const gltfLoader = new GLTFLoader();
+function loadModelTemplate(entry) {
+  if (modelCache.has(entry.id)) return Promise.resolve(modelCache.get(entry.id));
+  return new Promise((resolve, reject) => {
+    gltfLoader.load(entry.file, (gltf) => {
+      const inner = gltf.scene;
+      // normalize: largest dimension -> real-world size, origin -> bottom center
+      const box = new THREE.Box3().setFromObject(inner);
+      const dims = box.getSize(new THREE.Vector3());
+      const s = entry.size / Math.max(dims.x, dims.y, dims.z);
+      inner.scale.setScalar(s);
+      box.setFromObject(inner);
+      const center = box.getCenter(new THREE.Vector3());
+      inner.position.sub(new THREE.Vector3(center.x, box.min.y, center.z));
+      const tpl = new THREE.Group();
+      tpl.add(inner);
+      tpl._footprint = new THREE.Box3().setFromObject(tpl).getSize(new THREE.Vector3());
+      modelCache.set(entry.id, tpl);
+      resolve(tpl);
+    }, undefined, reject);
+  });
+}
+
+// blob shadow texture (shared)
+const shadowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0,0,0,0.42)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+
+async function buildInstance(modelId) {
+  const entry = catalog.find(m => m.id === modelId);
+  if (!entry) throw new Error('Unknown model ' + modelId);
+  const tpl = await loadModelTemplate(entry);
+  const group = new THREE.Group();
+  const mesh = tpl.clone(true);
+  group.add(mesh);
+  group._mesh = mesh;
+  group._modelId = modelId;
+
+  const fp = tpl._footprint;
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(fp.x * 1.35, fp.z * 1.35),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.005;
+  group.add(shadow);
+  group._shadow = shadow;
+
+  const hitbox = new THREE.Mesh(new THREE.BoxGeometry(fp.x, Math.max(fp.y, 0.3), fp.z), hitboxMat);
+  hitbox.position.y = Math.max(fp.y, 0.3) / 2;
+  group.add(hitbox);
+  group._hitbox = hitbox;
+  group._radius = Math.max(fp.x, fp.z) / 2;
+  return group;
+}
+
+// ---------- placements ----------
+function markDirty() {
+  if (roomId) { dirty = true; $('saveBtn').classList.add('dirty'); }
+}
+
+async function addPlacement(modelId, x = null, z = null, rotY = 0, scale = 1, silent = false) {
+  const group = await buildInstance(modelId);
+  if (x === null) {
+    // spawn ~0.9 m in front of marker, nudged if occupied
+    x = 0; z = -0.9;
+    let tries = 0;
+    while (placements.some(p => Math.hypot(p.group.position.x - x, p.group.position.z - z) < 0.5) && tries < 8) {
+      x += 0.55 * (tries % 2 ? -1 : 1) * Math.ceil(tries / 2); tries++;
+    }
+  }
+  group.position.set(x, 0, z);
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  anchor.add(group);
+  const p = { model_id: modelId, group };
+  placements.push(p);
+  if (!silent) { select(p); markDirty(); }
+  return p;
+}
+
+function removePlacement(p) {
+  anchor.remove(p.group);
+  placements = placements.filter(q => q !== p);
+  if (selected === p) select(null);
+  markDirty();
+}
+
+async function swapModel(p, newModelId) {
+  const entry = catalog.find(m => m.id === newModelId);
+  const tpl = await loadModelTemplate(entry);
+  p.group.remove(p.group._mesh, p.group._shadow, p.group._hitbox);
+  const fresh = await buildInstance(newModelId);
+  // move fresh children into existing group to keep transform
+  [...fresh.children].forEach(c => p.group.add(c));
+  p.group._mesh = fresh._mesh; p.group._shadow = fresh._shadow;
+  p.group._hitbox = fresh._hitbox; p.group._radius = fresh._radius;
+  p.group._modelId = newModelId;
+  p.model_id = newModelId;
+  if (selected === p) { detachRing(p); attachRing(p); $('selName').textContent = entry.name; }
+  markDirty();
+}
+
+// ---------- selection ----------
+function attachRing(p) {
+  const r = p.group._radius * 1.15;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(r * 0.9, r, 48),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.01;
+  p.group.add(ring);
+  p.group._ringMesh = ring;
+  p._ring = ring;
+}
+function detachRing(p) {
+  if (p.group._ringMesh) { p.group.remove(p.group._ringMesh); p.group._ringMesh = null; p._ring = null; }
+}
+
+function select(p) {
+  if (selected) detachRing(selected);
+  selected = p;
+  swapMode = false;
+  $('carouselTitle').textContent = 'TAP TO ADD FURNITURE';
+  $('carouselTitle').classList.remove('swapMode');
+  if (p) {
+    attachRing(p);
+    const entry = catalog.find(m => m.id === p.model_id);
+    $('selName').textContent = entry ? entry.name : p.model_id;
+    const deg = ((p.group.rotation.y * 180 / Math.PI) % 360 + 360) % 360;
+    $('rotSlider').value = deg; $('rotVal').textContent = Math.round(deg) + '°';
+    $('scaleSlider').value = p.group.scale.x; $('scaleVal').textContent = Math.round(p.group.scale.x * 100) + '%';
+    $('controls').classList.remove('hiddenPanel');
+    $('carousel').classList.add('hiddenPanel');
+  } else {
+    $('controls').classList.add('hiddenPanel');
+    $('carousel').classList.remove('hiddenPanel');
+  }
+}
+
+// ---------- touch: select + drag on floor plane ----------
+let dragging = false;
+const dragOffset = new THREE.Vector2();
+
+function ndcFromEvent(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const cx = (e.touches ? e.touches[0].clientX : e.clientX);
+  const cy = (e.touches ? e.touches[0].clientY : e.clientY);
+  return new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+}
+
+function floorHit(ndc) {
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObject(dragPlane, false)[0];
+  if (!hit) return null;
+  return anchor.worldToLocal(hit.point.clone());
+}
+
+function onPointerDown(e) {
+  if (e.target !== renderer.domElement || !everSeen) return;
+  const ndc = ndcFromEvent(e);
+  raycaster.setFromCamera(ndc, camera);
+  const hitboxes = placements.map(p => p.group._hitbox);
+  const hit = raycaster.intersectObjects(hitboxes, false)[0];
+  if (hit) {
+    const p = placements.find(q => q.group._hitbox === hit.object);
+    if (selected !== p) select(p);
+    const fp = floorHit(ndc);
+    if (fp) dragOffset.set(p.group.position.x - fp.x, p.group.position.z - fp.z);
+    dragging = true;
+  } else if (selected) {
+    select(null);
+  }
+}
+function onPointerMove(e) {
+  if (!dragging || !selected) return;
+  e.preventDefault();
+  const fp = floorHit(ndcFromEvent(e));
+  if (!fp) return;
+  selected.group.position.x = fp.x + dragOffset.x;
+  selected.group.position.z = fp.z + dragOffset.y;
+  markDirty();
+}
+function onPointerUp() { dragging = false; }
+
+// ---------- save / load ----------
+async function save() {
+  if (!roomId) return;
+  const btn = $('saveBtn');
+  $('saveIcon').textContent = '⏳'; $('saveText').textContent = 'Saving';
+  try {
+    const { error: delErr } = await sb.from('ar_placements').delete().eq('room_id', roomId);
+    if (delErr) throw delErr;
+    if (placements.length) {
+      const rows = placements.map(p => ({
+        room_id: roomId,
+        model_id: p.model_id,
+        x: +p.group.position.x.toFixed(4),
+        z: +p.group.position.z.toFixed(4),
+        rotation_y: +p.group.rotation.y.toFixed(4),
+        scale: +p.group.scale.x.toFixed(3),
+      }));
+      const { error: insErr } = await sb.from('ar_placements').insert(rows);
+      if (insErr) throw insErr;
+    }
+    dirty = false;
+    btn.classList.remove('dirty');
+    $('saveIcon').textContent = '✅'; $('saveText').textContent = 'Saved';
+    setTimeout(() => { $('saveIcon').textContent = '💾'; $('saveText').textContent = 'Save'; }, 1800);
+    toast('Room saved — furniture will reappear here next time');
+  } catch (err) {
+    console.error(err);
+    $('saveIcon').textContent = '💾'; $('saveText').textContent = 'Save';
+    toast('Save failed: ' + (err.message || 'network error'), true);
+  }
+}
+
+// ---------- UI wiring ----------
+function buildCarousel() {
+  const thumbs = $('thumbs');
+  // offscreen thumbnail renderer
+  const tr = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  tr.setSize(120, 120);
+  const tScene = new THREE.Scene();
+  tScene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 1.5));
+  const tDir = new THREE.DirectionalLight(0xffffff, 1.4); tDir.position.set(2, 3, 2); tScene.add(tDir);
+  const tCam = new THREE.PerspectiveCamera(35, 1, 0.01, 10);
+
+  catalog.forEach(entry => {
+    const el = document.createElement('div');
+    el.className = 'thumb';
+    el.innerHTML = `<img alt=""><div class="tname">${entry.name}</div>`;
+    el.addEventListener('click', async () => {
+      try {
+        if (swapMode && selected) await swapModel(selected, entry.id);
+        else await addPlacement(entry.id);
+      } catch (err) { console.error(err); toast('Could not load model', true); }
+    });
+    thumbs.appendChild(el);
+    loadModelTemplate(entry).then(tpl => {
+      const obj = tpl.clone(true);
+      tScene.add(obj);
+      const d = Math.max(tpl._footprint.x, tpl._footprint.y, tpl._footprint.z);
+      tCam.position.set(d * 1.1, d * 0.9, d * 1.4);
+      tCam.lookAt(0, tpl._footprint.y * 0.4, 0);
+      tr.render(tScene, tCam);
+      el.querySelector('img').src = tr.domElement.toDataURL();
+      tScene.remove(obj);
+    }).catch(() => {});
+  });
+}
+
+$('startBtn').addEventListener('click', async () => {
+  await dataReady;
+  if (!room) return;
+  $('startOverlay').style.display = 'none';
+  $('topBar').style.display = 'flex';
+  $('carousel').classList.remove('hiddenPanel');
+  initAR();
+  buildCarousel();
+  // restore saved placements (visible as soon as the marker is detected)
+  if (room._savedPlacements?.length) {
+    for (const row of room._savedPlacements) {
+      try { await addPlacement(row.model_id, row.x, row.z, row.rotation_y, row.scale, true); }
+      catch (e) { console.error('restore failed', row.model_id, e); }
+    }
+    toast(`${room._savedPlacements.length} saved item(s) restored — find the marker to see them`);
+  }
+  document.addEventListener('pointerdown', onPointerDown);
+  document.addEventListener('pointermove', onPointerMove, { passive: false });
+  document.addEventListener('pointerup', onPointerUp);
+});
+
+$('backBtn').addEventListener('click', () => {
+  if (dirty && !confirm('You have unsaved changes. Leave anyway?')) return;
+  location.href = 'index.html';
+});
+$('saveBtn').addEventListener('click', save);
+$('doneBtn').addEventListener('click', () => select(null));
+$('deleteBtn').addEventListener('click', () => {
+  if (selected && confirm('Remove this item?')) removePlacement(selected);
+});
+$('swapBtn').addEventListener('click', () => {
+  swapMode = true;
+  $('controls').classList.add('hiddenPanel');
+  $('carousel').classList.remove('hiddenPanel');
+  $('carouselTitle').textContent = '⇄ TAP A MODEL TO REPLACE THE SELECTED ITEM';
+  $('carouselTitle').classList.add('swapMode');
+});
+$('rotSlider').addEventListener('input', (e) => {
+  if (!selected) return;
+  selected.group.rotation.y = e.target.value * Math.PI / 180;
+  $('rotVal').textContent = e.target.value + '°';
+  markDirty();
+});
+$('scaleSlider').addEventListener('input', (e) => {
+  if (!selected) return;
+  selected.group.scale.setScalar(+e.target.value);
+  $('scaleVal').textContent = Math.round(e.target.value * 100) + '%';
+  markDirty();
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+</script>
+</body>
+</html>

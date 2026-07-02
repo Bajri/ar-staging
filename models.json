@@ -1,0 +1,16 @@
+{
+  "models": [
+    { "id": "couch_large",  "name": "Large Sofa",   "file": "models/Couch_Large1.glb",     "size": 2.3 },
+    { "id": "couch_medium", "name": "Sofa",         "file": "models/Couch_Medium1.glb",    "size": 1.8 },
+    { "id": "couch_l",      "name": "L-Shape Sofa", "file": "models/Couch_L.glb",          "size": 2.6 },
+    { "id": "chair_1",      "name": "Armchair",     "file": "models/Chair_1.glb",          "size": 0.95 },
+    { "id": "chair_2",      "name": "Chair",        "file": "models/Chair_2.glb",          "size": 0.95 },
+    { "id": "table_large",  "name": "Dining Table", "file": "models/Table_RoundLarge.glb", "size": 1.4 },
+    { "id": "table_small",  "name": "Coffee Table", "file": "models/Table_RoundSmall.glb", "size": 0.7 },
+    { "id": "bed_king",     "name": "King Bed",     "file": "models/Bed_King.glb",         "size": 2.1 },
+    { "id": "bed_single",   "name": "Single Bed",   "file": "models/Bed_Single.glb",       "size": 2.0 },
+    { "id": "bookshelf",    "name": "Bookshelf",    "file": "models/Bookshelf.glb",        "size": 1.8 },
+    { "id": "plant_1",      "name": "Tall Plant",   "file": "models/Houseplant_1.glb",     "size": 1.2 },
+    { "id": "plant_4",      "name": "Potted Plant", "file": "models/Houseplant_4.glb",     "size": 0.9 }
+  ]
+}

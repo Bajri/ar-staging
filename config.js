@@ -1,0 +1,3 @@
+// Supabase connection (same project as Bajri ERP)
+const SUPABASE_URL = 'https://geyzrkazhnbecxayunzq.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdleXpya2F6aG5iZWN4YXl1bnpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyNzMzNzEsImV4cCI6MjA5Nzg0OTM3MX0.GXT6zoW7WLb0c1VcFwRpmCbpJx11AHXFM8USuGQ62UM';

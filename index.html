@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AR Staging — Properties</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --accent: #22d3ee;
+    --accent2: #a78bfa;
+    --bg: #0a0e17;
+    --card: rgba(18, 24, 42, 0.85);
+    --glass-border: rgba(255, 255, 255, 0.09);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    min-height: 100vh; background: var(--bg); color: #e8ecf4;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background-image: radial-gradient(ellipse 70% 40% at 50% -5%, rgba(34, 211, 238, 0.09), transparent),
+                      radial-gradient(ellipse 50% 35% at 85% 100%, rgba(167, 139, 250, 0.07), transparent);
+    padding-bottom: 60px;
+  }
+  header { text-align: center; padding: 44px 20px 8px; }
+  header .logo { font-size: 40px; display: inline-block; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  header h1 { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  header h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { font-size: 13.5px; opacity: 0.6; margin-top: 6px; }
+  .wrap { max-width: 640px; margin: 26px auto 0; padding: 0 16px; }
+
+  .addRow { display: flex; gap: 10px; margin-bottom: 22px; }
+  .addRow input {
+    flex: 1; padding: 13px 16px; border-radius: 14px; font-size: 15px;
+    border: 1px solid var(--glass-border); background: var(--card); color: #e8ecf4; outline: none;
+    transition: border-color .2s;
+  }
+  .addRow input:focus { border-color: var(--accent); }
+  .btn {
+    padding: 12px 20px; border-radius: 14px; border: none; cursor: pointer;
+    font-size: 14px; font-weight: 600; color: #04121a;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: transform .15s, box-shadow .2s;
+  }
+  .btn:hover { box-shadow: 0 0 22px rgba(34, 211, 238, 0.35); }
+  .btn:active { transform: scale(0.95); }
+  .btn.ghost { background: rgba(255,255,255,0.07); color: #e8ecf4; border: 1px solid var(--glass-border); }
+  .btn.small { padding: 8px 14px; font-size: 12.5px; border-radius: 10px; }
+  .btn.danger { background: rgba(248,113,113,0.12); color: #f87171; border: 1px solid rgba(248,113,113,0.3); }
+
+  .prop {
+    background: var(--card); border: 1px solid var(--glass-border); border-radius: 18px;
+    margin-bottom: 14px; overflow: hidden; animation: rise .4s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  .propHead { display: flex; align-items: center; gap: 12px; padding: 16px 18px; cursor: pointer; }
+  .propHead .icon { font-size: 22px; }
+  .propHead .pname { flex: 1; font-size: 16.5px; font-weight: 600; }
+  .propHead .count { font-size: 12px; opacity: 0.55; }
+  .propHead .chev { transition: transform .25s; opacity: 0.5; }
+  .prop.open .chev { transform: rotate(90deg); }
+  .propBody { display: none; padding: 0 18px 16px; }
+  .prop.open .propBody { display: block; }
+
+  .room {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 14px; border-radius: 13px; margin-bottom: 9px;
+    background: rgba(255,255,255,0.035); border: 1px solid var(--glass-border);
+  }
+  .room .rname { font-size: 14.5px; font-weight: 600; }
+  .room .marker {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px;
+    background: rgba(34,211,238,0.12); color: var(--accent); border: 1px solid rgba(34,211,238,0.3);
+  }
+  .room .spacer { flex: 1; }
+  .roomAdd { display: flex; gap: 8px; margin-top: 4px; }
+  .roomAdd input {
+    flex: 1; padding: 10px 13px; border-radius: 11px; font-size: 13.5px;
+    border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: #e8ecf4; outline: none;
+  }
+  .propFoot { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+  .empty { text-align: center; padding: 50px 20px; opacity: 0.55; font-size: 14.5px; line-height: 1.7; }
+  .setupBox {
+    background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.35); border-radius: 16px;
+    padding: 18px; font-size: 13.5px; line-height: 1.65; display: none;
+  }
+  .setupBox code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 5px; }
+  #loading { text-align: center; padding: 40px; }
+  #loading .spin {
+    width: 34px; height: 34px; margin: 0 auto; border-radius: 50%;
+    border: 3px solid rgba(34,211,238,0.2); border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #toast {
+    position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(10px);
+    padding: 11px 22px; border-radius: 12px; font-size: 13.5px;
+    background: var(--card); border: 1px solid var(--glass-border);
+    opacity: 0; transition: .25s; pointer-events: none; z-index: 200; max-width: 88vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { border-color: rgba(248,113,113,0.5); color: #fca5a5; }
+
+  /* ---------- print sheet ---------- */
+  #printSheet { display: none; }
+  @media print {
+    body > *:not(#printSheet) { display: none !important; }
+    body { background: #fff !important; padding: 0; }
+    #printSheet {
+      display: block !important; color: #000; background: #fff;
+      font-family: Arial, sans-serif; text-align: center; padding: 10mm;
+    }
+    #printSheet h2 { font-size: 22pt; margin-bottom: 2mm; }
+    #printSheet .sub { font-size: 13pt; color: #333; margin-bottom: 8mm; }
+    #printSheet img.marker { display: block; margin: 0 auto; image-rendering: pixelated; border: 20mm solid #fff; outline: 1px dashed #bbb; }
+    #printSheet img.marker.a4 { width: 150mm; height: 150mm; }
+    #printSheet img.marker.a3 { width: 280mm; height: 280mm; }
+    #printSheet .ruler { width: 100mm; height: 7mm; margin: 8mm auto 2mm; background: repeating-linear-gradient(90deg, #000 0 10mm, #fff 10mm 20mm); border: 1px solid #000; }
+    #printSheet .rulerLabel { font-size: 10pt; }
+    #printSheet .inst { font-size: 11pt; margin-top: 7mm; color: #222; line-height: 1.5; max-width: 160mm; margin-left: auto; margin-right: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🏠</div>
+  <h1>AR <span>Furniture Staging</span></h1>
+  <p>Stage any room with virtual furniture through your phone camera</p>
+</header>
+
+<div class="wrap">
+  <div class="setupBox" id="setupBox">
+    ⚠️ <b>Database not set up yet.</b> Open your Supabase dashboard → SQL Editor and run the contents of <code>schema.sql</code> (in this project's repo), then reload this page.
+  </div>
+
+  <div class="addRow" id="addPropRow">
+    <input id="propName" placeholder="New property name (e.g. Villa Al-Narjis)" maxlength="60">
+    <button class="btn" id="addPropBtn">+ Property</button>
+  </div>
+
+  <div id="loading"><div class="spin"></div></div>
+  <div id="list"></div>
+  <div class="empty" id="empty" style="display:none">
+    No properties yet.<br>Create your first property above, add a room, print its marker,<br>tape it to the floor — and start staging. 🛋️
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="printSheet">
+  <h2 id="pTitle">Room</h2>
+  <div class="sub" id="pSub">Property</div>
+  <img class="marker a4" id="pMarker" src="" alt="marker">
+  <div class="ruler"></div>
+  <div class="rulerLabel">This bar must measure exactly <b>10 cm</b> — if not, reprint at 100% scale (disable "fit to page")</div>
+  <div class="inst">
+    <b>Setup:</b> Tape this page flat on the floor, about 1 m from the wall, in the room named above.
+    Do not move it afterwards — the furniture positions are anchored to it.<br>
+    <b>Use:</b> Open the room in the AR Staging app and point the camera at this marker.
+  </div>
+</div>
+
+<script>
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+let properties = [], rooms = [];
+
+let toastTimer;
+function toast(msg, isErr = false) {
+  const t = $('toast');
+  t.textContent = msg; t.className = 'show' + (isErr ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = '', 2800);
+}
+
+async function loadAll() {
+  const [p, r] = await Promise.all([
+    sb.from('ar_properties').select('*').order('created_at'),
+    sb.from('ar_rooms').select('*').order('created_at'),
+  ]);
+  $('loading').style.display = 'none';
+  if (p.error || r.error) {
+    const msg = (p.error || r.error).message || '';
+    if (/does not exist|schema cache/i.test(msg)) { $('setupBox').style.display = 'block'; return; }
+    toast('Load failed: ' + msg, true);
+    return;
+  }
+  properties = p.data; rooms = r.data;
+  render();
+}
+
+function render() {
+  const list = $('list');
+  list.innerHTML = '';
+  $('empty').style.display = properties.length ? 'none' : 'block';
+  properties.forEach(prop => {
+    const propRooms = rooms.filter(r => r.property_id === prop.id);
+    const div = document.createElement('div');
+    div.className = 'prop';
+    div.innerHTML = `
+      <div class="propHead">
+        <span class="icon">🏢</span>
+        <span class="pname"></span>
+        <span class="count">${propRooms.length} room${propRooms.length === 1 ? '' : 's'}</span>
+        <span class="chev">▶</span>
+      </div>
+      <div class="propBody">
+        <div class="roomsList"></div>
+        <div class="roomAdd">
+          <input placeholder="New room name (e.g. Living Room)" maxlength="60">
+          <button class="btn small">+ Room</button>
+        </div>
+        <div class="propFoot"><button class="btn small danger delProp">Delete property</button></div>
+      </div>`;
+    div.querySelector('.pname').textContent = prop.name;
+    div.querySelector('.propHead').addEventListener('click', () => div.classList.toggle('open'));
+
+    const rl = div.querySelector('.roomsList');
+    propRooms.forEach(room => {
+      const row = document.createElement('div');
+      row.className = 'room';
+      row.innerHTML = `
+        <span class="rname"></span>
+        <span class="marker">Marker #${room.marker_id}${room.marker_size > 0.2 ? ' · A3' : ''}</span>
+        <span class="spacer"></span>
+        <button class="btn small">📷 Open AR</button>
+        <button class="btn small ghost">🖨 Print</button>
+        <button class="btn small danger">🗑</button>`;
+      row.querySelector('.rname').textContent = room.name;
+      const [openBtn, printBtn, delBtn] = row.querySelectorAll('button');
+      openBtn.addEventListener('click', () => location.href = `ar.html?room=${room.id}`);
+      printBtn.addEventListener('click', () => printMarker(prop, room));
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Delete room "${room.name}" and all its furniture?`)) return;
+        const { error } = await sb.from('ar_rooms').delete().eq('id', room.id);
+        if (error) return toast('Delete failed: ' + error.message, true);
+        toast('Room deleted');
+        loadAll();
+      });
+      rl.appendChild(row);
+    });
+
+    const addInput = div.querySelector('.roomAdd input');
+    div.querySelector('.roomAdd .btn').addEventListener('click', () => addRoom(prop, addInput));
+    addInput.addEventListener('keydown', e => { if (e.key === 'Enter') addRoom(prop, addInput); });
+
+    div.querySelector('.delProp').addEventListener('click', async () => {
+      if (!confirm(`Delete property "${prop.name}" with all rooms and furniture?`)) return;
+      const { error } = await sb.from('ar_properties').delete().eq('id', prop.id);
+      if (error) return toast('Delete failed: ' + error.message, true);
+      toast('Property deleted');
+      loadAll();
+    });
+    list.appendChild(div);
+  });
+}
+
+async function addProperty() {
+  const name = $('propName').value.trim();
+  if (!name) return toast('Enter a property name first', true);
+  const { error } = await sb.from('ar_properties').insert({ name });
+  if (error) return toast('Create failed: ' + error.message, true);
+  $('propName').value = '';
+  toast('Property created 🏢');
+  loadAll();
+}
+
+async function addRoom(prop, input) {
+  const name = input.value.trim();
+  if (!name) return toast('Enter a room name first', true);
+  const used = new Set(rooms.map(r => r.marker_id));
+  let markerId = -1;
+  for (let i = 0; i < 64; i++) if (!used.has(i)) { markerId = i; break; }
+  if (markerId === -1) return toast('All 64 markers are in use — delete an old room first', true);
+  const { data, error } = await sb.from('ar_rooms')
+    .insert({ property_id: prop.id, name, marker_id: markerId }).select().single();
+  if (error) return toast('Create failed: ' + error.message, true);
+  input.value = '';
+  toast(`Room created — marker #${markerId}. Print it and tape it to the floor.`);
+  await loadAll();
+  if (confirm(`Print the marker for "${name}" now?`)) printMarker(prop, data);
+}
+
+async function printMarker(prop, room) {
+  let sizeClass = 'a4';
+  if (confirm('Print size — OK for A4 (15 cm marker, rooms up to ~2.5 m viewing distance), Cancel for A3 (28 cm marker, large rooms).')) {
+    sizeClass = 'a4';
+    if (room.marker_size !== 0.15) await sb.from('ar_rooms').update({ marker_size: 0.15 }).eq('id', room.id);
+  } else {
+    sizeClass = 'a3';
+    if (room.marker_size !== 0.28) await sb.from('ar_rooms').update({ marker_size: 0.28 }).eq('id', room.id);
+  }
+  $('pTitle').textContent = room.name;
+  $('pSub').textContent = `${prop.name} — AR marker #${room.marker_id}`;
+  const img = $('pMarker');
+  img.className = 'marker ' + sizeClass;
+  img.src = `markers/marker-${room.marker_id}.png`;
+  img.onload = () => { window.print(); loadAll(); };
+  if (img.complete) { window.print(); loadAll(); }
+}
+
+$('addPropBtn').addEventListener('click', addProperty);
+$('propName').addEventListener('keydown', e => { if (e.key === 'Enter') addProperty(); });
+loadAll();
+</script>
+</body>
+</html>
